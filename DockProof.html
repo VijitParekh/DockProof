@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockProof • Detention lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ee;color:#142f34;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:24px}header,.row,.actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #cdd4cc;padding-bottom:16px}strong{font-size:23px;letter-spacing:-1px}
+i{background:#fb784c;padding:3px 9px;border-radius:6px;margin-right:8px;font-style:normal}
+small,label,th{font: bold 11px/1.5 monospace;text-transform:uppercase;letter-spacing:1px}
+h1{font-size:clamp(29px,4vw,46px);letter-spacing:-1.6px;line-height:1.12;margin:32px 0 10px}h2{font-size:21px;margin:10px 0}p{margin:8px 0 16px}
+.grid{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;margin-top:26px}
+section,details{padding:24px;border-radius:16px;background:white;border:1px solid #dde1db;min-width:0}
+.dark{background:#10383c;color:#fff;border:none}.dark small{color:#a3d8cf}
+button,textarea{font:inherit;border-radius:8px;border:1px solid #ced6d2;background:white;color:#143638;padding:9px 13px}
+button,summary{cursor:pointer;font-weight:600}button:hover{background:#ffdebf}button:disabled{opacity:.45;cursor:default}
+.orange{background:#ff9362;border-color:transparent}.choices,.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.choices button{min-width:60px;flex-grow:1}.dark p{color:#cde4de;font-size:14px}
+.big{font-size:44px;font-weight:650;letter-spacing:-2px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:12px 0;text-align:left;border-bottom:1px solid #e8eee8}td:last-child,th:last-child{text-align:right}
+.fixed{color:#107867;font-weight:700}.track{height:8px;border-radius:8px;background:#d9ece6;overflow:hidden}.track div{background:#ff8857;height:100%}
+details{margin-top:14px;padding:16px 22px}input{max-width:100%}textarea{width:100%;font-family:monospace}
+#log{font-size:14px}#error{color:#a43117}svg{width:100%;display:block}footer{padding:20px 0;color:#506b69;font-size:13px}
+@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:14px}section{padding:18px}td{font-size:13px}header small{display:none}}
+</style>
+<main>
+<header><strong><i>≋</i>DockProof</strong><small>v2 / Offline active learning</small><button id="save">Export evidence ↓</button></header>
+<h1>What should the wait cost?</h1>
+<p>Match accepted detention fees to possible tariffs. Review hypothetical stops only when the remaining rules disagree about a target fee.</p>
+<details id="edit"><summary>Import historical invoices and target stops · CSV</summary>
+<p>Use a single tariff. Accepted fees must match exactly. Enter USD per stop without currency symbols. Dwell is total minutes on site and early is the portion before appointment.</p>
+<label for="pastFile">1 · Accepted invoices </label><input id="pastFile" type="file" accept=".csv">
+<textarea rows="4" id="past" aria-label="Accepted invoices"></textarea>
+<label for="batchFile">2 · Target stops </label><input id="batchFile" type="file" accept=".csv">
+<textarea rows="5" id="csv" aria-label="Shipment CSV"></textarea><p id="error" role="alert"></p>
+<button id="apply">Analyze CSVs and clear answers</button></details>
+<p id="summary" aria-live="polite"></p>
+<div class="grid"><section class="dark" id="ask"></section><section id="report"></section></div>
+<div class="row" style="margin-top:16px"><div class="actions"><button id="undo">↶ Undo</button><button id="reset">Start over</button></div><small id="status"></small></div>
+<details open><summary>Review history</summary><div id="log"></div></details>
+<details><summary>How to read the evidence</summary>
+<p>240 possible tariffs combine $40–85 per hour in $5 steps, 45, 60, 90 or 120 free minutes, started 15, 30 or 60 minute blocks, and a clock starting at arrival or after early waiting. A fixed line means all surviving tariffs agree. The orange bar sums each line’s high minus low, so it can exceed the spread of total bills.</p>
+<p>The planner checks 27 examples and looks up to three answers ahead. Above 40 remaining rules it looks one answer ahead, breaking ties by split balance. It may repeat a stop to check a mistake. Demo answers all use the same simulated policy. Mixing policies or making multiple mistakes can produce false agreement. Use verified contract terms before acting.</p><div id="rules"></div></details>
+<footer>Deterministic active learning · No uploads or payment actions · Reloading clears the session</footer>
+</main><script>'use strict';
+const Dock = (() => {
+  const grammar = {
+    free:[45,60,90,120], unit:[15,30,60], delay:[false,true],
+    rate:Array.from({length:10},(_,i)=>40+5*i)
+  };
+  function generate(g) {
+    const rules = [];
+  for(const free of g.free)
+    for(const unit of g.unit)
+      for(const delay of g.delay)
+        for(const rate of g.rate) rules.push({free,unit,delay,rate});
+    return rules;
+  }
+  const rules=generate(grammar);
+  const demoId=rules.findIndex(r=>r.free===60&&r.unit===30&&r.delay&&r.rate===60);
+  // All allowed block prices are exact integer cents.
+  function fee(r,s) {
+    const minutes = s.dwell - (r.delay ? s.early : 0) - r.free;
+    return Math.ceil(Math.max(0,minutes)/r.unit)*r.unit*r.rate*100/60;
+  }
+  const probes = [61,78,98,111,123,137,161,187,212].flatMap(dwell =>
+    [0,25,50].map(early=>({dwell,early})));
+  const answers = probes.map(s=>rules.map(r=>fee(r,s)));
+  const options = answers.map(row=>[...new Set(row)].sort((a,b)=>a-b));
+  function records(csv) {
+    const rows=csv.split(/\r\n?|\n/).map((line,i)=>({
+      line:line.split(',').map(cell=>cell.trim()).join(','),
+      number:i+1
+    })).filter(row=>row.line);
+    return [rows.shift()?.line,rows];
+  }
+  function parse(csv) {
+    const [head,lines]=records(csv);
+    if(head!=='id,dwell,early,count'||!lines.length||lines.length>200)
+      throw Error('Use the original header and 1–200 rows.');
+    const ids=new Set();
+    return lines.map(({line,number})=>{
+      const [id,...cols]=line.split(',');
+      const [dwell,early,count]=cols.map(Number);
+      if(!/^[A-Za-z0-9_-]{1,24}$/.test(id)||ids.has(id)||cols.length!==3||
+        cols.some(x=>!/^\d+$/.test(x))||dwell>1440||early>dwell||count<1||count>10000)
+        throw Error('Check line '+number+'. Use a unique ID, 0–1440 minutes, early ≤ dwell and count 1–10000.');
+      ids.add(id);
+      return {id,dwell,early,count};
+    });
+  }
+  function invoices(csv) {
+    const [head,lines]=records(csv);
+    if(head!=='id,dwell,early,fee'||!lines.length||lines.length>50000)
+      throw Error('Use the invoice header and 1–50,000 accepted fees.');
+    const ids=new Set();
+    return lines.map(({line,number})=>{
+      const [id,d,e,f,...extra]=line.split(',');
+      if(extra.length||!/^[_A-Za-z0-9-]{1,24}$/.test(id)||ids.has(id)||
+        !/^\d+$/.test(d)||!/^\d+$/.test(e)||+d>1440||+e>+d||
+        !/^\d{1,6}(?:\.\d{1,2})?$/.test(f))
+        throw Error('Invalid invoice or duplicate ID at line '+number);
+      ids.add(id);
+      const [whole,fraction='']=f.split('.');
+      return {id,dwell:+d,early:+e,fee:+whole*100+Number(fraction.padEnd(2,'0'))};
+    });
+  }
+  function model(batch,accepted=[]) {
+    let initial=rules.map((_,i)=>[i,1]);
+    let conflict=null;
+    for(const row of accepted){
+      initial=initial.filter(([i])=>fee(rules[i],row)===row.fee);
+      if(!initial.length){conflict=row.id;break;}
+    }
+    const predictions=batch.map(s=>rules.map(r=>fee(r,s)*s.count));
+    const key=state=>state.map(([i,b])=>String.fromCharCode(65+i*2+b)).join('');
+    function step(state,q,value) {
+      return state.map(([i,b])=>[i,b-Number(answers[q][i]!==value)]).filter(x=>x[1]>=0);
+    }
+    function ranges(state) {
+      if(!state.length) throw Error('No compatible policy');
+      return predictions.map(p=>{
+        const v=state.map(([i])=>p[i]);
+        return [Math.min(...v),Math.max(...v)];
+      });
+    }
+    const scores=new Map(),plans=new Map();
+    function width(state) {
+      const k=key(state);
+      if(!scores.has(k)) scores.set(k,ranges(state).reduce((a,[l,h])=>a+h-l,0));
+      return scores.get(k);
+    }
+    // Any response outside the active labels has the same effect as -1.
+    // Repetition is legal. A reviewer may correct a transient error.
+    function plan(state,depth=3) {
+      const k=depth+':'+key(state);
+      if(plans.has(k)) return plans.get(k);
+      const now=width(state);
+      if(!depth||!now) return {q:null,worst:now};
+      let best={q:null,worst:Infinity,tie:Infinity};
+      for(let q=0;q<probes.length;q++) {
+        const counts=new Map();
+        for(const [i] of state) {
+          const v=answers[q][i];
+          counts.set(v,(counts.get(v)||0)+1);
+        }
+        if(counts.size===1) continue;
+        const tie=[...counts.values()].reduce((n,x)=>n+x*x,0);
+        let worst=0;
+        for(const v of [...counts.keys(),-1]) {
+          const next=step(state,q,v);
+          if(!next.length) continue;
+          worst=Math.max(worst,plan(next,depth-1).worst);
+          if(worst>best.worst) break;
+        }
+        if(worst<best.worst||(worst===best.worst&&tie<best.tie)) best={q,worst,tie};
+      }
+      if(best.q===null) best.worst=now;
+      plans.set(k,best);
+      return best;
+    }
+    return {initial,conflict,step,ranges,width,plan};
+  }
+  return {grammar,generate,invoices,demoId,rules,fee,probes,answers,options,parse,model};
+})();
+if(typeof module!=='undefined') module.exports=Dock;
+</script><script>'use strict';
+const $=id=>document.getElementById(id);
+const dollars=x=>'$'+(x/100).toLocaleString('en-US',{minimumFractionDigits:x%100?2:0});
+$('csv').value="id,dwell,early,count\nAZ-41,103,20,6\nTX-08,144,0,3\nCA-16,68,15,8\nNV-32,40,0,2\n";
+$('past').value="id,dwell,early,fee\nH01,40,0,0.00\nH02,105,0,60.00\n";
+let accepted=Dock.invoices($('past').value),sample=true;
+let batch=Dock.parse($('csv').value),m=Dock.model(batch,accepted),historyRows=[],evidence;
+function render(){
+  const state=historyRows.reduce((s,h)=>m.step(s,h.q,h.value),m.initial);
+  const depth=state.length>40?1:3-historyRows.length%3;
+  $('summary').textContent=(sample?'Sample data · ':'Loaded · ')+accepted.length+' accepted invoices narrowed '+Dock.rules.length+' tariffs to '+m.initial.length+'.';
+  const {q,worst}=state.length?m.plan(state,depth):{};
+  const ask=$('ask'), report=$('report');
+  $('status').textContent=state.length+' policies remain';
+  $('reset').disabled=false;
+  $('undo').disabled=!historyRows.length;
+  $('save').disabled=!state.length;
+  $('log').innerHTML=historyRows.map(({q,value,demo},i)=>{
+    const s=Dock.probes[q];
+    return '<p>'+(i+1)+'. '+s.dwell+' min on site · '+s.early+' min early → '+(value===-1?'Other':dollars(value))+(demo?' (demo)':'')+'</p>';
+  }).join('')||'<p>No reviewer answers recorded.</p>';
+  $('rules').innerHTML=state.map(([i,b])=>{
+    const r=Dock.rules[i];
+    return '<p>'+dollars(r.rate*100)+'/hr · '+r.free+' min free · '+r.unit+' min blocks · '+(r.delay?'exclude':'include')+' early wait · '+(1-b)+' mismatches</p>';
+  }).join('');
+  if(!state.length){
+    ask.innerHTML=m.conflict?'<h2>No matching tariff</h2><p>Invoice '+m.conflict+' removes the last candidate. Check the accepted history and model assumptions.</p>':'<h2>Answers conflict</h2><p>No rule fits within one error. Undo a response or check the tariff assumptions.</p>';
+    report.textContent='Fee estimates withheld.'; return;
+  }
+  const ranges=m.ranges(state), width=m.width(state);
+  evidence={version:2,accepted,batch,history:historyRows,ranges,policies:state.map(x=>x[0])};
+  report.innerHTML='<small>Unresolved fee range · summed across lines</small><div class="big">'+dollars(width)+'</div>'+
+    '<div class="track"><div style="width:'+100*width/(m.width(m.initial)||1)+'%"></div></div>'+
+    '<p>'+ranges.filter(([a,b])=>a===b).length+' of '+batch.length+' lines fixed</p>'+
+    '<table><tr><th>Batch</th><th>Stops</th><th>Possible fees</th></tr>'+
+    batch.map((s,i)=>{
+      const [a,b]=ranges[i];
+      return '<tr><td>'+s.id+'</td><td>× '+s.count+'</td><td class="'+(a===b?'fixed':'')+'">'+(a===b?'✓ '+dollars(a):dollars(a)+' – '+dollars(b))+'</td></tr>';
+    }).join('')+'</table>';
+  if(q===null){
+    ask.innerHTML='<small>Review complete</small><h2>Every line agrees.</h2><div class="big">'+dollars(ranges.reduce((a,r)=>a+r[0],0))+'</div><p>Modeled total under the surviving policies. Export the evidence for independent replay.</p>';return;
+  }
+  const s=Dock.probes[q],x=12+316*s.early/s.dwell;
+  ask.innerHTML='<small>Test stop '+(historyRows.length+1)+' · Synthetic</small><h2>'+s.dwell+' minutes on site, '+s.early+' minutes early</h2>'+
+    '<svg viewBox="0 0 340 58" aria-hidden="true"><path stroke="#83d5c0" stroke-width="6" d="M12 17H328"/><path stroke="#ff9764" stroke-width="6" d="M12 17H'+x+'"/><path stroke="white" stroke-width="2" d="M'+x+' 6v22"/><g font-size="11" fill="white"><text x="8" y="45">Arrival</text><text x="332" y="45" text-anchor="end">Departure</text></g></svg>'+
+    '<p>What would you charge for this one stop? Orange shows early waiting.</p><div class="choices" id="choices"></div>'+
+    '<p><button class="orange" id="demo">Use demo answer →</button></p>'+
+    '<small>Planner forecast</small><p>At most '+dollars(worst)+' unresolved after '+depth+' more answer'+(depth===1?'':'s')+' under the model.</p>';
+  function answer(value,demo=false){historyRows.push({q,value,demo});render();}
+  for(const v of [...new Set(state.map(([i])=>Dock.answers[q][i])),-1].sort((a,b)=>(a===-1?Infinity:a)-(b===-1?Infinity:b))){
+    const btn=document.createElement('button');
+    btn.textContent=v===-1?'Other':dollars(v);
+    btn.onclick=()=>answer(v);$('choices').append(btn);
+  }
+  if(sample) $('demo').onclick=()=>answer(Dock.answers[q][Dock.demoId],true);
+  else $('demo').remove();
+}
+$('undo').onclick=()=>{historyRows.pop();render();};
+$('reset').onclick=()=>{historyRows=[];render();};
+function invalidate(){
+  evidence=null;
+  for(const id of ['save','undo','reset']) $(id).disabled=true;
+  for(const id of ['status','summary','rules','log','error']) $(id).textContent='';
+  $('ask').textContent='Analyze both CSVs to start review.';
+  $('report').textContent='Fee estimates withheld.';
+}
+let pending=0;
+for(const [id,target] of [['pastFile','past'],['batchFile','csv']]){
+  $(target).oninput=invalidate;
+  $(id).onchange=async()=>{
+    const file=$(id).files[0];
+    if(!file)return;
+    invalidate();
+    pending++;
+    $('apply').disabled=$(id).disabled=$(target).disabled=true;
+    try{
+      if(file.size>5000000) throw Error('CSV exceeds 5 MB.');
+      $(target).value=await file.text();
+      $('error').textContent='';
+    }catch(e){$('error').textContent=e.message;$(target).value='';}
+    finally{
+      $(id).disabled=$(target).disabled=false;
+      $('apply').disabled=--pending>0;
+    }
+  };
+}
+$('apply').onclick=()=>{
+  try{
+    const rows=Dock.invoices($('past').value);
+    const targets=Dock.parse($('csv').value);
+    accepted=rows;batch=targets;sample=false;
+  }catch(e){invalidate();$('error').textContent=e.message;return;}
+  $('error').textContent='';m=Dock.model(batch,accepted);historyRows=[];$('edit').open=false;render();
+};
+$('save').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)],{type:'application/json'}));
+  a.download='evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+render();
+</script></html>
