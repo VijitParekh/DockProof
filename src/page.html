@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DockProof • Detention lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ee;color:#142f34;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:24px}header,.row,.actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #cdd4cc;padding-bottom:16px}strong{font-size:23px;letter-spacing:-1px}
+i{background:#fb784c;padding:3px 9px;border-radius:6px;margin-right:8px;font-style:normal}
+small,label,th{font: bold 11px/1.5 monospace;text-transform:uppercase;letter-spacing:1px}
+h1{font-size:clamp(29px,4vw,46px);letter-spacing:-1.6px;line-height:1.12;margin:32px 0 10px}h2{font-size:21px;margin:10px 0}p{margin:8px 0 16px}
+.grid{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;margin-top:26px}
+section,details{padding:24px;border-radius:16px;background:white;border:1px solid #dde1db;min-width:0}
+.dark{background:#10383c;color:#fff;border:none}.dark small{color:#a3d8cf}
+button,textarea{font:inherit;border-radius:8px;border:1px solid #ced6d2;background:white;color:#143638;padding:9px 13px}
+button,summary{cursor:pointer;font-weight:600}button:hover{background:#ffdebf}button:disabled{opacity:.45;cursor:default}
+.orange{background:#ff9362;border-color:transparent}.choices,.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.choices button{min-width:60px;flex-grow:1}.dark p{color:#cde4de;font-size:14px}
+.big{font-size:44px;font-weight:650;letter-spacing:-2px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:12px 0;text-align:left;border-bottom:1px solid #e8eee8}td:last-child,th:last-child{text-align:right}
+.fixed{color:#107867;font-weight:700}.track{height:8px;border-radius:8px;background:#d9ece6;overflow:hidden}.track div{background:#ff8857;height:100%}
+details{margin-top:14px;padding:16px 22px}input{max-width:100%}textarea{width:100%;font-family:monospace}
+#log{font-size:14px}#error{color:#a43117}svg{width:100%;display:block}footer{padding:20px 0;color:#506b69;font-size:13px}
+@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:14px}section{padding:18px}td{font-size:13px}header small{display:none}}
+</style>
+<main>
+<header><strong><i>≋</i>DockProof</strong><small>v2 / Offline active learning</small><button id="save">Export evidence ↓</button></header>
+<h1>What should the wait cost?</h1>
+<p>Match accepted detention fees to possible tariffs. Review hypothetical stops only when the remaining rules disagree about a target fee.</p>
+<details id="edit"><summary>Import historical invoices and target stops · CSV</summary>
+<p>Use a single tariff. Accepted fees must match exactly. Enter USD per stop without currency symbols. Dwell is total minutes on site and early is the portion before appointment.</p>
+<label for="pastFile">1 · Accepted invoices </label><input id="pastFile" type="file" accept=".csv">
+<textarea rows="4" id="past" aria-label="Accepted invoices"></textarea>
+<label for="batchFile">2 · Target stops </label><input id="batchFile" type="file" accept=".csv">
+<textarea rows="5" id="csv" aria-label="Shipment CSV"></textarea><p id="error" role="alert"></p>
+<button id="apply">Analyze CSVs and clear answers</button></details>
+<p id="summary" aria-live="polite"></p>
+<div class="grid"><section class="dark" id="ask"></section><section id="report"></section></div>
+<div class="row" style="margin-top:16px"><div class="actions"><button id="undo">↶ Undo</button><button id="reset">Start over</button></div><small id="status"></small></div>
+<details open><summary>Review history</summary><div id="log"></div></details>
+<details><summary>How to read the evidence</summary>
+<p>240 possible tariffs combine $40–85 per hour in $5 steps, 45, 60, 90 or 120 free minutes, started 15, 30 or 60 minute blocks, and a clock starting at arrival or after early waiting. A fixed line means all surviving tariffs agree. The orange bar sums each line’s high minus low, so it can exceed the spread of total bills.</p>
+<p>The planner checks 27 examples and looks up to three answers ahead. Above 40 remaining rules it looks one answer ahead, breaking ties by split balance. It may repeat a stop to check a mistake. Demo answers all use the same simulated policy. Mixing policies or making multiple mistakes can produce false agreement. Use verified contract terms before acting.</p><div id="rules"></div></details>
+<footer>Deterministic active learning · No uploads or payment actions · Reloading clears the session</footer>
+</main><script>/*ENGINE*/</script><script>/*APP*/</script></html>
