@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "accepted": [
+    {
+      "id": "H01",
+      "dwell": 40,
+      "early": 0,
+      "fee": 0
+    },
+    {
+      "id": "H02",
+      "dwell": 105,
+      "early": 0,
+      "fee": 6000
+    }
+  ],
+  "batch": [
+    {
+      "id": "AZ-41",
+      "dwell": 103,
+      "early": 20,
+      "count": 6
+    },
+    {
+      "id": "TX-08",
+      "dwell": 144,
+      "early": 0,
+      "count": 3
+    },
+    {
+      "id": "CA-16",
+      "dwell": 68,
+      "early": 15,
+      "count": 8
+    },
+    {
+      "id": "NV-32",
+      "dwell": 40,
+      "early": 0,
+      "count": 2
+    }
+  ],
+  "history": [
+    {
+      "q": 3,
+      "value": 3000,
+      "demo": true
+    },
+    {
+      "q": 17,
+      "value": 3000,
+      "demo": true
+    },
+    {
+      "q": 1,
+      "value": 0,
+      "demo": true
+    }
+  ],
+  "ranges": [
+    [
+      18000,
+      18000
+    ],
+    [
+      27000,
+      27000
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "policies": [
+    94
+  ]
+}
